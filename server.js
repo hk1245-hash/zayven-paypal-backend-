@@ -13,15 +13,15 @@ process.env.PAYPAL_BASE_URL ||
 
 async function getPayPalToken() {
 const auth = Buffer.from(
-${process.env.PAYPAL_CLIENT_ID}:${process.env.PAYPAL_CLIENT_SECRET}
+`${process.env.PAYPAL_CLIENT_ID}:${process.env.PAYPAL_CLIENT_SECRET}`
 ).toString("base64");
 
 const response = await fetch(
-${PAYPAL_BASE_URL}/v1/oauth2/token,
+`${PAYPAL_BASE_URL}/v1/oauth2/token`,
 {
 method: "POST",
 headers: {
-Authorization: Basic ${auth},
+Authorization: `Basic ${auth}`,
 "Content-Type": "application/x-www-form-urlencoded"
 },
 body: "grant_type=client_credentials"
@@ -83,11 +83,11 @@ try {
 const token = await getPayPalToken();
 
 const response = await fetch(
-  ${PAYPAL_BASE_URL}/v2/checkout/orders/${req.params.orderID}/capture,
+  `${PAYPAL_BASE_URL}/v2/checkout/orders/${req.params.orderID}/capture`,
   {
     method: "POST",
     headers: {
-      Authorization: Bearer ${token},
+      Authorization: `Bearer ${token}`,
       "Content-Type": "application/json"
     }
   }
