@@ -145,12 +145,16 @@ async function getShopifyToken() {
     throw new Error(data.error_description || data.error || "Shopify authentication failed");
   }
 
-  return { token: data.access_token, shopDomain };
-}
+return {
+  token: data.access_token,
+  shopDomain,
+  scopes: data.scope,
+  expiresIn: data.expires_in
+};
 
 app.get("/api/shopify-test", async (req, res) => {
   try {
-    const { token, shopDomain } = await getShopifyToken();
+    const { token, shopDomain, scopes, expiresIn } = await getShopifyToken();
 
     const response = await fetch(
       `https://${shopDomain}/admin/api/2026-10/graphql.json`,
@@ -175,7 +179,9 @@ app.get("/api/shopify-test", async (req, res) => {
     res.json({
       status: "OK",
       shop: data.data.shop.name,
-      domain: data.data.shop.myshopifyDomain
+      domain: data.data.shop.myshopifyDomain,
+      scopes,
+      expiresIn
     });
   } catch (error) {
     console.error("Shopify test failed:", error.message);
