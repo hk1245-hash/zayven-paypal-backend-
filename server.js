@@ -108,6 +108,84 @@ error: "Payment capture failed"
 }
 });
 
+// Shopify connection test
+async function getShopifyToken() {
+  const shopValue = process.env.SHOPIFY_SHOP?.trim();
+
+  if (!shopValue || !process.env.SHOPIFY_CLIENT_ID || !process.env.SHOPIFY_CLIENT_SECRET) {
+    throw new Error("Missing Shopify environment variables");
+  }
+
+  const shop = shopValue
+    .replace(/^https?:\/\//, "")
+    .replace(/\/$/, "");
+
+  const shopDomain = shop.endsWith(".myshopify.com")
+    ? shop
+    : `${shop}.myshopify.com`;
+
+  const response = await fetch(
+    `https://${shopDomain}/admin/oauth/access_token`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded"
+      },
+      body: new URLSearchParams({
+        grant_type: "client_credentials",
+        client_id: process.env.SHOPIFY_CLIENT_ID,
+        client_secret: process.env.SHOPIFY_CLIENT_SECRET
+      })
+    }
+  );
+
+  const data = await response.json();
+
+  if (!response.ok) {
+    throw new Error(data.error_description || data.error || "Shopify authentication failed");
+  }
+
+  return { token: data.access_token, shopDomain };
+}
+
+app.get("/api/shopify-test", async (req, res) => {
+  try {
+    const { token, shopDomain } = await getShopifyToken();
+
+    const response = await fetch(
+      `https://${shopDomain}/admin/api/2026-10/graphql.json`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Shopify-Access-Token": token
+        },
+        body: JSON.stringify({
+          query: "{ shop { name myshopifyDomain } }"
+        })
+      }
+    );
+
+    const data = await response.json();
+
+    if (!response.ok || data.errors) {
+      throw new Error("Shopify API request failed");
+    }
+
+    res.json({
+      status: "OK",
+      shop: data.data.shop.name,
+      domain: data.data.shop.myshopifyDomain
+    });
+  } catch (error) {
+    console.error("Shopify test failed:", error.message);
+    res.status(500).json({
+      status: "ERROR",
+      message: error.message
+    });
+  }
+});
+
 app.get("/", (req, res) => {
 res.send("Zayven PayPal Backend Running!");
 });
