@@ -71,6 +71,112 @@ app.get("/api/paypal/browser-safe-client-token", async (req, res) => {
   }
 });
 
+// Verify cart prices directly with Shopify
+app.post("/api/cart/quote", async (req, res) => {
+  try {
+    const items = req.body.items;
+
+    if (!Array.isArray(items) || items.length === 0 || items.length > 50) {
+      return res.status(400).json({ error: "Invalid cart items" });
+    }
+
+    const shopifyItems = items.map((item) => {
+      const variantId = String(item.variantId || "");
+      const quantity = Number(item.quantity);
+
+      if (!/^\d+$/.test(variantId) ||
+          !Number.isInteger(quantity) ||
+          quantity < 1 || quantity > 100) {
+        throw new Error("Invalid product or quantity");
+      }
+
+      return {
+        id: `gid://shopify/ProductVariant/${variantId}`,
+        quantity
+      };
+    });
+
+    const { token, shopDomain } = await getShopifyToken();
+
+    const response = await fetch(
+      `https://${shopDomain}/admin/api/2026-10/graphql.json`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Shopify-Access-Token": token
+        },
+        body: JSON.stringify({
+          query: `
+            query VerifyCart($ids: [ID!]!) {
+              nodes(ids: $ids) {
+                ... on ProductVariant {
+                  id
+                  title
+                  price
+                  availableForSale
+                }
+              }
+              shop {
+                currencyCode
+              }
+            }
+          `,
+          variables: {
+            ids: shopifyItems.map((item) => item.id)
+          }
+        })
+      }
+    );
+
+    const data = await response.json();
+
+    if (!response.ok || data.errors) {
+      throw new Error("Shopify product verification failed");
+    }
+
+    const variants = data.data.nodes;
+
+    if (variants.some((variant) => !variant || !variant.availableForSale)) {
+      return res.status(400).json({
+        error: "A product is unavailable"
+      });
+    }
+
+    const variantMap = new Map(
+      variants.map((variant) => [variant.id, variant])
+    );
+
+    let totalCents = 0;
+
+    for (const item of shopifyItems) {
+      const variant = variantMap.get(item.id);
+
+      if (!variant) {
+        throw new Error("Product variant not found");
+      }
+
+      const priceCents = Math.round(Number(variant.price) * 100);
+      totalCents += priceCents * item.quantity;
+    }
+
+    res.json({
+      currency: data.data.shop.currencyCode,
+      subtotal: (totalCents / 100).toFixed(2),
+      shipping: "0.00",
+      tax: "0.00",
+      total: (totalCents / 100).toFixed(2)
+    });
+
+  } catch (error) {
+    console.error("Cart quote failed:", error.message);
+    res.status(400).json({
+      error: "Could not verify cart prices"
+    });
+  }
+});
+
+
 // Create PayPal Order
 app.post("/api/orders", async (req, res) => {
 try {
