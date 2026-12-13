@@ -151,7 +151,7 @@ return {
   scopes: data.scope,
   expiresIn: data.expires_in
 };
-
+}  
 
 app.get("/api/shopify-test", async (req, res) => {
   try {
