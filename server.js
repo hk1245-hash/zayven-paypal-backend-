@@ -37,6 +37,40 @@ throw new Error(JSON.stringify(data));
 return data.access_token;
 }
 
+// PayPal Browser-Safe Client Token for Card Fields
+app.get("/api/paypal/browser-safe-client-token", async (req, res) => {
+  try {
+    const auth = Buffer.from(
+      `${process.env.PAYPAL_CLIENT_ID}:${process.env.PAYPAL_CLIENT_SECRET}`
+    ).toString("base64");
+
+    const response = await fetch(
+      `${PAYPAL_BASE_URL}/v1/oauth2/token`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Basic ${auth}`,
+          "Content-Type": "application/x-www-form-urlencoded"
+        },
+        body: "grant_type=client_credentials&response_type=client_token&intent=sdk_init"
+      }
+    );
+
+    const data = await response.json();
+
+    if (!response.ok || !data.access_token) {
+      throw new Error(JSON.stringify(data));
+    }
+
+    res.json({ accessToken: data.access_token });
+  } catch (error) {
+    console.error("PayPal client token error:", error.message);
+    res.status(500).json({
+      error: "Could not create PayPal client token"
+    });
+  }
+});
+
 // Create PayPal Order
 app.post("/api/orders", async (req, res) => {
 try {
