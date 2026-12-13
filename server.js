@@ -176,6 +176,119 @@ app.post("/api/cart/quote", async (req, res) => {
   }
 });
 
+// Test Shopify automatic discounts using a Draft Order
+app.post("/api/draft-order-discount-test", async (req, res) => {
+  try {
+    const items = req.body.items;
+
+    if (!Array.isArray(items) || items.length === 0 || items.length > 50) {
+      return res.status(400).json({ error: "Invalid cart items" });
+    }
+
+    const lineItems = items.map((item) => {
+      const variantId = String(item.variantId || item.id || "");
+      const quantity = Number(item.quantity);
+
+      if (!/^\d+$/.test(variantId) ||
+          !Number.isInteger(quantity) ||
+          quantity < 1 || quantity > 100) {
+        throw new Error("Invalid product variant or quantity");
+      }
+
+      return {
+        variantId: `gid://shopify/ProductVariant/${variantId}`,
+        quantity
+      };
+    });
+
+    const { token, shopDomain } = await getShopifyToken();
+
+    const response = await fetch(
+      `https://${shopDomain}/admin/api/2026-10/graphql.json`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Shopify-Access-Token": token
+        },
+        body: JSON.stringify({
+          query: `
+            mutation CreateDiscountTestDraft($input: DraftOrderInput!) {
+              draftOrderCreate(input: $input) {
+                draftOrder {
+                  id
+                  name
+                  acceptAutomaticDiscounts
+                  subtotalPriceSet {
+                    shopMoney {
+                      amount
+                      currencyCode
+                    }
+                  }
+                  totalDiscountsSet {
+                    shopMoney {
+                      amount
+                      currencyCode
+                    }
+                  }
+                  totalPriceSet {
+                    shopMoney {
+                      amount
+                      currencyCode
+                    }
+                  }
+                }
+                userErrors {
+                  field
+                  message
+                }
+              }
+            }
+          `,
+          variables: {
+            input: {
+              lineItems,
+              acceptAutomaticDiscounts: true
+            }
+          }
+        })
+      }
+    );
+
+    const data = await response.json();
+
+    if (!response.ok || data.errors) {
+      throw new Error(JSON.stringify(data.errors || data));
+    }
+
+    const result = data.data.draftOrderCreate;
+
+    if (result.userErrors.length > 0 || !result.draftOrder) {
+      return res.status(400).json({
+        error: "Draft order creation failed",
+        details: result.userErrors
+      });
+    }
+
+    res.json({
+      status: "OK",
+      draftOrder: result.draftOrder.name,
+      automaticDiscountsAccepted:
+        result.draftOrder.acceptAutomaticDiscounts,
+      subtotal: result.draftOrder.subtotalPriceSet.shopMoney,
+      discount: result.draftOrder.totalDiscountsSet.shopMoney,
+      total: result.draftOrder.totalPriceSet.shopMoney
+    });
+
+  } catch (error) {
+    console.error("Draft discount test failed:", error.message);
+    res.status(500).json({
+      error: "Draft order discount test failed",
+      message: error.message
+    });
+  }
+});
+
 
 // Create PayPal Order
 app.post("/api/orders", async (req, res) => {
