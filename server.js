@@ -178,6 +178,15 @@ app.post("/api/cart/quote", async (req, res) => {
 
 // Test Shopify automatic discounts using a Draft Order
 app.post("/api/draft-order-discount-test", async (req, res) => {
+  
+  const expectedSecret = process.env.TEST_SECRET;
+  const providedSecret = req.get("x-test-secret");
+
+  if (!expectedSecret || providedSecret !== expectedSecret) {
+    return res.status(401).json({
+      error: "Unauthorized test request"
+    });
+  }
   try {
     const items = req.body.items;
 
