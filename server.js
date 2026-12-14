@@ -211,7 +211,12 @@ app.post("/api/draft-order-discount-test", async (req, res) => {
      if (!/^[0-9]+$/.test(variantId) ||
           !Number.isInteger(quantity) ||
           quantity < 1 || quantity > 100) {
-        throw new Error("Invalid product variant or quantity");
+        throw new Error(JSON.stringify({
+          variantId,
+          quantity,
+          variantValid: /^[0-9]+$/.test(variantId),
+          quantityInteger: Number.isInteger(quantity)
+       }));
       }
 
       return {
