@@ -205,7 +205,7 @@ app.post("/api/draft-order-discount-test", async (req, res) => {
     }
 
     const lineItems = items.map((item) => {
-      const variantId = String(item.variantId || item.id || "");
+    const variantId = String(item.variantId ?? item.variant_id ?? item.id ?? "");
       const quantity = Number(item.quantity);
 
      if (!/^[0-9]+$/.test(variantId) ||
